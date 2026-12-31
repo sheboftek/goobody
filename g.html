@@ -34,7 +34,7 @@ const FACES = `<svg viewBox="0 0 400 620" preserveAspectRatio="xMidYMid slice" a
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`), el = (h) => { const t = document.createElement("template"); t.innerHTML = h; return t.content; };
 let film = null, timer = 0; const clear = () => { clearTimeout(timer); film?.stop(); film = null; };
 /** A screen: what is on the stage, what is said below, and the buttons. */
-const jokeOf = (id) => W.jokes[id] ?? (id ? T("joke.new") : "");
+const jokeOf = (id) => W.jokes[id] ?? (id ? T("joke.unknown") : "");
 function show({ note, top = FACES, body = "", buttons = [], links = [] }) {
   clear(); working = false; stage.replaceChildren(el(top)); if (note) stage.append(el(`<div id="note">${esc(note[0])}<b>${esc(note[1])}</b>${esc(note[2] ?? "")}</div>`)); panel.replaceChildren(el(body));
   const button = ([t, f, c = ""]) => { if (typeof f === "string") return el(`<a class="b ${c}" href="${esc(f)}">${esc(t)}</a>`); const b = document.createElement("button"); b.className = c; b.textContent = t; b.onclick = async () => { b.disabled = true; try { await f(b); } catch (e) { fail(e); } finally { b.disabled = false; } }; return b; };
