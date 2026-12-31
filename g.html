@@ -83,10 +83,11 @@ async function record(p) {
   const shoot = async () => { panel.replaceChildren(el(`<p class="c">${esc(W.jokes[p.joke] ?? "")}</p>`)); const c = document.createElement("div"); c.id = "count"; stage.append(c); for (let i = p.slot === "head" ? 3 : 8; i > 0; i--) { c.textContent = i; await new Promise((r) => setTimeout(r, 900)); if (film !== f) return; } c.remove(); say(T("film.now")); const r = await f.record(); $("#say")?.remove(); if (film === f) check(p, r); };
   const d = document.createElement("div"); d.className = "row"; for (const [t, g, k] of [[T("film.flip"), () => f.flip().catch(fail), ""], [T("joke.film"), () => shoot().catch((e) => { if (film !== f) return; f.stop(); record(p); fail(e); }), "go"]]) { const b = document.createElement("button"); b.className = k; b.textContent = t; b.onclick = g; d.append(b); } panel.append(d);
 }
+/** Somebody pressed "Don't allow", or a browser inside another app says no for them: so the way out to Safari stays here too. */
+const copy = [() => T("web.copy"), async () => { await navigator.clipboard.writeText(location.href); say(T("web.copied")); }];
+const refused = (p) => show({ body: `<h1 class="c">${esc(T("web.no"))}</h1>`, buttons: [[copy[0](), copy[1]], [T("film.again"), () => record(p), "go"]], links: [[T("web.get"), STORE], [T("web.have"), app]] });
 /** Browsers inside other apps often have no camera. */
-/** Somebody pressed "Don't allow". */
-const refused = (p) => show({ body: `<h1 class="c">${esc(T("web.no"))}</h1>`, buttons: [[T("film.again"), () => brief(p)], [T("web.get"), STORE, "go"]] });
-const inside = () => show({ body: `<h1 class="c">${esc(T("web.inside"))}</h1>`, buttons: [[T("web.copy"), async () => { await navigator.clipboard.writeText(location.href); say(T("web.copied")); }], [T("web.get"), STORE, "go"]], links: [[T("web.have"), app]] });
+const inside = () => show({ body: `<h1 class="c">${esc(T("web.inside"))}</h1>`, buttons: [[copy[0](), copy[1]], [T("web.get"), STORE, "go"]], links: [[T("web.have"), app]] });
 function check(p, r) {
   const u = URL.createObjectURL(r.file); show({ top: "<canvas></canvas>", body: `<h1 class="c">${esc(T("film.check"))}</h1>`, buttons: [[T("film.again"), () => record(p)], [T("film.keep"), async (b) => { b.textContent = "…"; try { await send(p, r); } finally { b.textContent = T("film.keep"); } go(); }, "go"]] });
   film = Film.play($("#stage canvas"), [{ url: u, slot: p.slot, top: r.top, bottom: r.bottom }], round().kind, true); const s = film.stop.bind(film); film.stop = () => { s(); URL.revokeObjectURL(u); };
