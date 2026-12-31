@@ -80,7 +80,8 @@ function wait(r) {
 }
 /** The goobody somebody is filming for. */
 let now = null;
-const foot = () => [[T("web.have"), app], [T("menu.help"), "support.html"], [T("menu.wipe"), async (b) => { if (b.dataset.sure) { await ask("forget"); localStorage.removeItem("goobody"); me = {}; last = null; return start(); } b.dataset.sure = 1; b.textContent = T("menu.wipe.q"); }]];
+const maySign = () => `${last?.me?.may ? "☑" : "☐"} ${T("menu.may")}`;
+const foot = () => [[T("web.have"), app], ...(last?.me ? [[maySign(), async (b) => { const yes = !last.me.may; await ask("may", { yes }); me.may = yes; keep(); b.textContent = maySign(); }]] : []), [T("menu.help"), "support.html"], [T("menu.wipe"), async (b) => { if (b.dataset.sure) { await ask("forget"); localStorage.removeItem("goobody"); me = {}; last = null; return start(); } b.dataset.sure = 1; b.textContent = T("menu.wipe.q"); }]];
 
 /** A joke that this part can act. Who changed parts keeps the secret one, and legs can't play "Pretend nothing happened". */
 async function fit(p, r) {
@@ -113,9 +114,12 @@ const ready = (r) => show({ note: ["", T("push.ready.t"), T("push.ready.b")], bo
 function open(r) {
   const c = r.parts.filter((p) => p.clip && !p.extra).map((p) => ({ id: p.clip.id, url: p.clip.url, slot: p.slot, top: p.clip.top, bottom: p.clip.bottom })); ask("opened", { round: r.id }).catch(() => {});
   const at = (p) => ["head", "tummy", "legs", "one", "two"].indexOf(p.slot), told = r.parts.filter((p) => !p.extra && p.joke).sort((a, b) => at(a) - at(b)).map((p) => `<li><b>${esc(T(`told.${p.slot}`))}:</b> ${esc(jokeOf(p.joke))}</li>`).join("");
-  show({ top: "<canvas></canvas>", body: `<ul>${told}</ul>`, buttons: play(r, c), links: [...(r.ready && missing(r) && !missing(r).extra && Date.now() - Date.parse(r.made) < 7 * 864e5 ? [[T("wait.late"), () => brief(missing(r), r)]] : []), [T("web.get"), STORE], [T("crew.report"), () => report(r)], ...foot()] }); film = Film.play($("#stage canvas"), c, r.kind, false, false, songOf(r)); band(r);
+  show({ top: "<canvas></canvas>", body: `<ul>${told}</ul>`, buttons: play(r, c), links: [...(r.ready && missing(r) && !missing(r).extra && Date.now() - Date.parse(r.made) < 7 * 864e5 ? [[T("wait.late"), () => brief(missing(r), r)]] : []), [T("web.get"), STORE], ...own(r), [T("crew.report"), () => report(r)], ...foot()] }); film = Film.play($("#stage canvas"), c, r.kind, false, false, songOf(r)); band(r);
   timer = setTimeout(async function again() { if (!document.hidden && !working) try { await ask("sync"); const q = round(); if (!q) return start(); if (q.id !== r.id || every().some((p) => p.ask) || state(q) !== state(r)) return go(); } catch {} timer = setTimeout(again, 15000); }, 15000);
 }
+/** What I can still decide about my own clip: a yes can be taken back, and the clip can go. */
+const same = (r) => { const q = mineIn()?.rounds.find((x) => x.id === r.id); q?.parts.some((p) => p.clip) ? open(q) : go(); };
+const own = (r) => r.parts.filter((p) => p.mine && p.clip).flatMap((p) => [[T(p.shown ? "crew.video.no" : "crew.video.yes"), async () => { await ask("face", { clip: p.clip.id, yes: !p.shown }); same(r); }], [T("crew.takeout"), async () => { await ask("dropclip", { clip: p.clip.id }); same(r); say(T("crew.gone")); }]]);
 /** The music of an open goobody and its switch. */
 Tune.off = !!me.quiet;
 function band(r) {
