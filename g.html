@@ -22,17 +22,18 @@ input{text-align:left;font-size:18px;box-shadow:none;border:3px solid var(--l);c
 #count{font:400 min(44cqw,210px)/1 var(--big);color:var(--cream);-webkit-text-stroke:18px var(--ink);paint-order:stroke fill;z-index:3}
 #loud,#lead{position:absolute;z-index:6;top:calc(12px + env(safe-area-inset-top));width:54px;min-height:54px;padding:0;border-radius:50%;background:var(--cream);box-shadow:0 0 0 4px var(--ink),0 8px 0 var(--ink)}#loud{right:14px}#loud svg{width:28px;height:28px}#loud[aria-pressed=false] .w,#loud[aria-pressed=true] .x{display:none}
 #say{position:absolute;z-index:7;left:16px;right:16px;bottom:42px;background:var(--cream);border:4px solid var(--ink);box-shadow:0 5px 0 var(--ink);border-radius:20px;padding:10px 14px;text-align:center;font-weight:800;pointer-events:none}
+#retry{visibility:hidden;animation:retry 0s 7s forwards}@keyframes retry{to{visibility:visible}}
 .st{overflow:visible}.st .es{display:none}.st.shut .eo{display:none}.st.shut .es{display:block}
 @media (prefers-reduced-motion:no-preference){#stage{animation:turn 90s linear infinite}@keyframes turn{to{--r:368deg}}#title.pop{animation:pop .42s cubic-bezier(.2,1.9,.4,1)}@keyframes pop{from{transform:rotate(3deg) scale(.4)}}#note{animation:note .45s cubic-bezier(.2,1.7,.4,1)}@keyframes note{from{transform:rotate(6deg) scale(.5)}}}
 @media (max-height:620px){#art{inset:70px 0 30px}h1{font-size:18px}#panel{gap:9px;padding-top:14px}}
 </style>
-<div id="stage"></div><main id="panel" aria-live="polite"></main>
+<div id="stage"></div><main id="panel" aria-live="polite"><button id="retry" aria-label="Reload" onclick="location.reload()">↻</button></main>
 <script type="module">
 import { Film, Player, Tune, save } from "./film.js"; import { next } from "./band.js"; import { st } from "./stickers.js";
 const HOME = "https://kspfogetlzhvfbmqnjpy.supabase.co", KEY = "sb_publishable_4ENnIIKy4Zu8krQRLGTDyg_7-agXA3c", STORE = "https://apps.apple.com/app/id6854416358";
 const $ = (q) => document.querySelector(q), stage = $("#stage"), panel = $("#panel"), LANGS = ["en", "da", "de", "es", "fr", "it", "ja", "ko", "nl", "pt-BR", "sv"];
 const lang = (navigator.languages ?? ["en"]).map((l) => LANGS.find((x) => x.slice(0, 2) === l.slice(0, 2).toLowerCase())).find(Boolean) ?? "en"; document.documentElement.lang = lang;
-const W = await (await fetch(`w/${lang}.json`)).json(), T = (k, ...a) => { let i = 0; return (W.ui[k] ?? k).replace(/%(?:(\d)\$)?[@d]/g, (_, n) => a[n ? n - 1 : i++] ?? ""); };
+const pause = (ms) => new Promise((q) => setTimeout(q, ms)), W = await (async () => { for (let n = 1; ; n++) try { const r = await fetch(`w/${lang}.json`); if (!r.ok) throw new Error(r.status); return await r.json(); } catch (e) { if (n > 3) throw e; await pause(1000 * n); } })(), T = (k, ...a) => { let i = 0; return (W.ui[k] ?? k).replace(/%(?:(\d)\$)?[@d]/g, (_, n) => a[n ? n - 1 : i++] ?? ""); };
 
 // What this browser remembers: who I am, my name, and that I'm old enough and agreed.
 let me = {}; try { me = JSON.parse(localStorage.getItem("goobody") ?? "{}"); } catch {} const keep = () => { try { localStorage.setItem("goobody", JSON.stringify(me)); } catch {} };
@@ -43,7 +44,9 @@ let fetching; const pass = (n) => { me.pass = { a: n.access_token, r: n.refresh_
 const mine = () => { try { me = { ...me, pass: JSON.parse(localStorage.getItem("goobody") ?? "{}").pass ?? me.pass }; } catch {} return me.pass && me.pass.t > Date.now() ? me.pass.a : null; };
 const renew = async (fresh) => { const a = mine(); if (a) return a; if (me.pass) { try { return pass(await call("/auth/v1/token?grant_type=refresh_token", { refresh_token: me.pass.r })); } catch (e) { if (!e.status || e.status >= 500 || e.status === 429) throw e; if (!fresh) throw new Said("lost"); delete me.pass; keep(); } } if (!fresh) throw new Said("lost"); return pass(await call("/auth/v1/signup", {})); };
 const token = (fresh) => { const a = mine(); if (a) return a; return fetching ??= (navigator.locks ? navigator.locks.request("goobody", () => renew(fresh)) : renew(fresh)).finally(() => { fetching = null; }); };
-let last = null; const ask = async (what, more = {}, guest = false) => { const j = await call("/functions/v1/game?forceFunctionRegion=us-east-1", { do: what, ...more }, guest ? null : await token(what === "join")); if (j.groups) last = j; return j; };
+let last = null; const ask = async (what, more = {}, guest = false) => { const j = await call("/functions/v1/game?forceFunctionRegion=us-east-1", { do: what, ...more }, guest ? null : await token(what === "join")); if (j.groups) { last = j; last.at = Date.now(); } return j; };
+/** The addresses of the films end after an hour. */
+const freshen = async () => { if (Date.now() - (last?.at ?? 0) > 5e5) await ask("sync").catch(() => {}); }, urlOf = (id) => last?.groups.flatMap((g) => g.rounds).flatMap((r) => r.parts).find((p) => id && p.clip?.id === id)?.clip.url;
 
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`), el = (h) => { const t = document.createElement("template"); t.innerHTML = h; return t.content; };
 let film = null, timer = 0; const clear = () => { clearTimeout(timer); film?.stop(); film = null; };
@@ -73,9 +76,11 @@ const day = (d) => { const [y, m, q] = d.split("-").map(Number); return new Date
 const age = (d) => { const b = day(d), n = new Date(); let a = n.getFullYear() - b.getFullYear(); if (n.getMonth() < b.getMonth() || (n.getMonth() === b.getMonth() && n.getDate() < b.getDate())) a--; return a; };
 const mineIn = () => last?.groups.find((g) => g.id === me.in?.[code]);
 
+/** The part somebody is waited for, or nothing when there is only something to look at. */
+let needsMe = null;
 async function start() {
   if (!code) return gone(); if (me.pass && me.in?.[code]) { try { await ask("sync"); if (mineIn()) return go(); } catch (e) { if (e.message !== "lost") throw e; } }
-  let l; try { l = await ask("look", { code }, true); } catch (e) { if (e.message === "gone") return gone(); throw e; }
+  let l; try { l = await ask("look", { code }, true); needsMe = l.playing ? l.wanted ?? "legs" : null; } catch (e) { if (e.message === "gone") return gone(); throw e; }
   show({ bg: "mint", head: l.wanted ? needs(l.wanted, l.face) : "Goobody", art: l.wanted ? st(stickerOf(l.wanted), "", "act") : trio([]), tag: T("link.group", l.host || T("crew.nobody")) + (l.group ? ` (${l.group})` : ""), q: T("in.b"), buttons: [[T("in.go"), () => (Film.can() ? birthday() : inside()), "go"]], links: [[T("web.have"), app]] });
 }
 const gone = () => show({ bg: "violet", head: "Goobody", art: trio([]), q: T("link.gone"), buttons: [[T("web.get"), STORE, "go"]] });
@@ -90,7 +95,10 @@ function rules() {
   // Nothing is chosen beforehand.
   delete me.may; const all = [...document.querySelectorAll("[data-may]")]; for (const b of all) b.onclick = () => { me.may = b.dataset.may === "yes"; for (const x of all) { x.setAttribute("aria-checked", x === b); x.classList.toggle("on", x === b); } };
 }
-async function join() { const r = await ask("join", { code, name: me.name, ...(typeof me.may === "boolean" ? { may: me.may } : {}) }); me.in = { ...me.in, [code]: r.group }; keep(); go(); }
+/** The camera is asked for before anybody gets a part. A browser inside another app that says no would leave somebody in the group who can never film. */
+async function join() {
+  if (needsMe) { let s; try { s = await navigator.mediaDevices.getUserMedia({ audio: false, video: { facingMode: "user" } }); } catch (e) { console.error(e); return e?.name === "NotAllowedError" ? noCamera(join, stickerOf(needsMe)) : inside(); } for (const t of s.getTracks()) t.stop(); }
+  const r = await ask("join", { code, name: me.name, ...(typeof me.may === "boolean" ? { may: me.may } : {}) }); me.in = { ...me.in, [code]: r.group }; keep(); go(); }
 
 /** The goobody that needs me most: one where my part is missing, then one I haven't opened, then the newest. */
 const missing = (r) => r.parts.find((p) => p.mine && !p.filmed), seenIt = (r) => !!r.opened?.some((o) => o.me);
@@ -126,20 +134,32 @@ async function record(p, r = now) {
   const d = document.createElement("div"); d.className = "row"; for (const [t, g, k] of [[T("film.flip"), () => f.flip().catch(fail), ""], [T("try.film"), () => shoot().catch((e) => { if (film !== f) return; f.stop(); record(p, r); fail(e); }), "go"]]) { const b = document.createElement("button"); b.className = k; b.textContent = t; b.onclick = g; d.append(b); } panel.append(d);
 }
 /** Somebody pressed "Don't allow", or a browser inside another app says no for them: so the way out to Safari stays here too. */
-const copy = [() => T("web.copy"), async () => { await navigator.clipboard.writeText(location.href); say(T("web.copied")); }];
-const refused = (p, r) => show({ bg: "violet", head: T(`you.${wordOf(p.slot, r)}`), art: st(stickerOf(p.slot), "", "sleep"), q: T("web.no"), buttons: [[T("film.again"), () => record(p, r), "go"], [copy[0](), copy[1]]], links: [[T("web.get"), STORE], [T("web.have"), app]] });
+const copy = [() => T("web.copy"), async () => { try { await navigator.clipboard.writeText(location.href); say(T("web.copied")); } catch { let i = $("#link"); if (!i) { i = el(`<input id="link" readonly value="${esc(location.href)}" aria-label="${esc(T("web.copy"))}">`).firstChild; panel.append(i); } i.focus(); i.select(); i.setSelectionRange(0, 999); } }];
+const refused = (p, r) => noCamera(() => record(p, r), stickerOf(p.slot), T(`you.${wordOf(p.slot, r)}`));
+const noCamera = (again, who, head = "Goobody") => show({ bg: "violet", head, art: st(who, "", "sleep"), q: T("web.no"), buttons: [[T("film.again"), again, "go"], [copy[0](), copy[1]]], links: [[T("web.get"), STORE], [T("web.have"), app]] });
 /** Browsers inside other apps often have no camera. */
 const inside = () => show({ bg: "violet", head: "Goobody", art: st("legs", "", "act"), q: T("web.inside"), buttons: [[copy[0](), copy[1], "go"], [T("web.get"), STORE]], links: [[T("web.have"), app]] });
 function check(p, r, g) {
-  const u = URL.createObjectURL(r.file); show({ bg: "mint", head: T("film.check"), art: "<canvas></canvas>", tag: T(`you.${wordOf(p.slot, g)}`), q: jokeOf(p.joke), buttons: [[T("film.keep"), async (b) => { b.textContent = "…"; try { await send(p, r); } catch (e) { if (e.message !== "gone") throw e; await ask("sync"); setTimeout(() => say(T("film.gone")), 50); } finally { b.textContent = T("film.keep"); } go(); }, "go"], [T("film.again"), () => record(p, g)]] });
+  const u = URL.createObjectURL(r.file); show({ bg: "mint", head: T("film.check"), art: "<canvas></canvas>", tag: T(`you.${wordOf(p.slot, g)}`), q: jokeOf(p.joke), buttons: [[T("film.keep"), async (b) => { const all = [...document.querySelectorAll("#panel button")]; for (const x of all) x.disabled = true; b.textContent = "…"; try { const why = await send(p, r); if (why) { await patient(() => ask("sync")); setTimeout(() => say(T(why)), 50); } } finally { b.textContent = T("film.keep"); for (const x of all) x.disabled = false; } go(); }, "go"], [T("film.again"), () => record(p, g)]] });
   film = new Player($("#stage canvas"), [{ url: u, slot: p.slot, top: r.top, bottom: r.bottom }], { plain: true, face: pieces(g), pair: g.kind === "duo" && !isFace(g) }); const s = film.stop.bind(film); film.stop = () => { s(); URL.revokeObjectURL(u); };
 }
 /** The internet of a party is never good: every step is tried three times before anybody hears about it. */
 const patient = async (f) => { for (let n = 1; ; n++) try { return await f(); } catch (e) { if (e.message !== "off" || n > 2) throw e; await new Promise((q) => setTimeout(q, 1200 * n)); } };
-async function send(p, r) { const a = await patient(() => ask("upload", { part: p.id, v: 2 })); await patient(async () => { let u; try { u = await fetch(a.url, { method: "PUT", headers: { "content-type": "video/mp4" }, body: r.file }); } catch { throw new Said("off"); } if (!u.ok && u.status !== 409 && !(u.status === 400 && /exist|duplicate/i.test(await u.text()))) throw new Said("off"); }); let tried = 0; try { await patient(() => ++tried && ask("filmed", { part: p.id, clip: a.clip, top: r.top, bottom: r.bottom, pics: r.pics, v: 2 })); } catch (e) { if (!["gone", "late"].includes(e.message)) throw e; await patient(() => ask("sync")); if (tried > 1 && last.groups.some((g) => g.rounds.some((x) => x.parts.some((y) => y.id === p.id && y.mine && y.filmed)))) return;          // the clip did arrive, only the answer got lost
-    setTimeout(() => say(T(e.message === "late" ? "film.late" : "film.gone")), 50); } }
+/** Sends one film. Gives back nothing when it is there, or the word for why it isn't. The server knows each film by its number: asked twice about the same one, it says yes twice. So a lost answer is asked for again, and only when the server has never got the film it is sent once more. */
+async function send(p, r) {
+  const there = (clip) => patient(() => ask("filmed", { part: p.id, clip, top: r.top, bottom: r.bottom, pics: r.pics, v: 2 }));
+  for (let n = 1; ; n++) try {
+    if (r.last) try { await there(r.last); return; } catch (e) { if (e.message !== "gone") throw e; r.last = null; }
+    const a = await patient(() => ask("upload", { part: p.id, v: 2 }));
+    await patient(async () => { let u; try { u = await fetch(a.url, { method: "PUT", headers: { "content-type": "video/mp4" }, body: r.file }); } catch { throw new Said("off"); } if (!u.ok && u.status !== 409 && !(u.status === 400 && /exist|duplicate/i.test(await u.text()))) throw new Said("off"); });
+    r.last = a.clip; await there(a.clip); return;
+  } catch (e) {
+    if (e.message === "late") return "film.late"; if (e.message !== "gone") throw e; if (!r.last || n > 3) return "film.gone";
+    await pause(1500);          // the first try may still be on its way through the server
+  }
+}
 
-const ready = (r) => show({ bg: "violet", head: T(r.kind === "duo" ? "here.in.2" : "here.in"), art: trio([]), tag: T("push.ready.t"), q: T("push.ready.b"), buttons: [[T("s.wake"), () => { Tune.wake(); open(r); }, "go"]] });
+const ready = (r) => show({ bg: "violet", head: T(r.kind === "duo" ? "here.in.2" : "here.in"), art: trio([]), tag: T("push.ready.t"), q: T("push.ready.b"), buttons: [[T("s.wake"), async () => { Tune.wake(); await freshen(); open(mineIn()?.rounds.find((q) => q.id === r.id) ?? r); }, "go"]] });
 function open(r) {
   const c = r.parts.filter((p) => p.clip && !p.extra).map((p) => ({ id: p.clip.id, url: p.clip.url, slot: p.slot, top: p.clip.top, bottom: p.clip.bottom })); ask("opened", { round: r.id }).catch(() => {});
   const at = (p) => ["head", "tummy", "legs", "one", "two"].indexOf(p.slot), told = r.parts.filter((p) => !p.extra && p.joke).sort((a, b) => at(a) - at(b)).map((p) => `<li><b>${esc(partName(p.slot, r))}${p.name ? `, ${esc(p.name)}` : ""}:</b> ${esc(jokeOf(p.joke))}</li>`).join("");
@@ -148,7 +168,7 @@ function open(r) {
 }
 /** The words of the show, and the show itself. */
 const nameOf = (r) => (isFace(r) ? T("fc.who") : r.kind === "duo" ? T("see.t") : PACK(r).g ? T("one.yes", PACK(r).n) : PACK(r).n ?? "Goobody"), words = (r) => ({ shh: T("s.shh"), first: T(!isFace(r) ? "s.legs" : r.kind === "duo" ? "s.left" : "s.mouth"), second: T(isFace(r) ? "s.nose" : "s.tummy"), wait: T("s.wait"), name: nameOf(r) });
-const player = (r, l, still = false) => { const w = words(r), pair = r.kind === "duo" && !isFace(r); if (still || pair) title(w.name); return new Player($("#stage canvas"), l, { face: pieces(r), pair, still, label: pair ? [T("see.mine"), T("see.yours")] : null, onword: (k) => title(w[k]) }); };
+const player = (r, l, still = false) => { const w = words(r), pair = r.kind === "duo" && !isFace(r); if (still || pair) title(w.name); return new Player($("#stage canvas"), l.map((c) => ({ ...c, url: urlOf(c.id) ?? c.url })), { face: pieces(r), pair, still, label: pair ? [T("see.mine"), T("see.yours")] : null, onword: (k) => title(w[k]) }); };
 /** What I can still decide about my own clip: a yes can be taken back, and the clip can go. */
 const same = (r) => { const q = mineIn()?.rounds.find((x) => x.id === r.id); q?.parts.some((p) => p.clip) ? open(q) : go(); };
 const own = (r) => r.parts.filter((p) => p.mine && p.clip).flatMap((p) => [[T(p.shown ? "crew.video.no" : "crew.video.yes"), async () => { await ask("face", { clip: p.clip.id, yes: !p.shown }); same(r); }], [T("crew.takeout"), async () => { await ask("dropclip", { clip: p.clip.id }); same(r); say(T("crew.gone")); }]]);
@@ -169,7 +189,7 @@ function play(r, now) {
   for (const q of mineIn().rounds) if (q.ready && q.kind === r.kind && isFace(q) === face) for (const p of q.parts) if (p.clip && pool[p.slot]) pool[p.slot].push({ url: p.clip.url, slot: p.slot, top: p.clip.top, bottom: p.clip.bottom, id: p.clip.id, ours: true });
   for (const a of face ? ["nan", "gym", "red", "bride", "cold", "office", "ballet"].map((n) => `f-${n}`) : ["nan", "gym", "office", "ballet", "robot", "ninja"]) for (const s of slots) pool[s].push({ url: `c/${a}.mp4`, slot: s, top: 0, bottom: 1 });
   const on = (n, still = true) => { Tune.wake(); film?.stop(); film = player(r, n, still); band(r); };
-  const jumble = [T("open.jumble"), () => { now = next(pool, seen, slots.map((s) => now.find((c) => c.slot === s) ?? {})); on(now); const u = $("#panel ul"); if (u) { const b = el(`<button class="small" id="back">${esc(T("open.back"))}</button>`).firstChild; b.onclick = () => { now = first; on(first); b.replaceWith(u); }; b.style.alignSelf = "center"; u.replaceWith(b); } }];
+  const jumble = [T("open.jumble"), async () => { if (Date.now() - last.at > 3e6) await freshen(); now = next(pool, seen, slots.map((s) => now.find((c) => c.slot === s) ?? {})); on(now); const u = $("#panel ul"); if (u) { const b = el(`<button class="small" id="back">${esc(T("open.back"))}</button>`).firstChild; b.onclick = () => { now = first; on(first); b.replaceWith(u); }; b.style.alignSelf = "center"; u.replaceWith(b); } }];
   const keepIt = [T("share.save"), async (b) => {
     working = true; let kept = false; const was = b.textContent, all = [...document.querySelectorAll("#panel button")]; for (const x of all) x.disabled = true; b.textContent = "…"; Tune.wake(); try { await ask("sync"); /* a friend may have said no a moment ago */ const shy = shyIn(r, now); if (pair && shy.length) return await askFaces(shy); if (shy.length) { askFaces(shy); film.stop(); film = player(r, now.map((c) => ({ ...c, cover: shy.some((p) => p.clip.id === c.id) })), true); band(r); }
       const it = film; for (let i = 0; i < 200 && !it.ready() && film === it; i++) await new Promise((q) => setTimeout(q, 100)); if (film !== it) return; if (!it.ready()) throw new Said("off"); const f = await save(it, words(r), PACK(r).c ?? "pink", !mineIn()?.plus), used = now.filter((c) => c.id && !shy.some((p) => p.clip.id === c.id));
