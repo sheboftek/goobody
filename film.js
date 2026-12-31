@@ -37,14 +37,14 @@ export class Film {
     const step = (t) => { if (!from && Object.values(of).every((c) => c.v.readyState > 1)) from = t; const s = plain || still ? 99 : from ? (t - from) / 1000 : 0; g.setTransform(k, 0, 0, k, 0, 0);
       if (kind === "duo" && !plain) { g.fillStyle = "#fff"; g.fillRect(0, 0, W, H); [[of.one, of.two], [of.two, of.one]].forEach(([a, b], i) => { g.save(); g.beginPath(); g.rect(i * W / 2 + (i ? 3 : 0), 0, W / 2 - 3, H); g.clip(); const x = i * W / 2 - W / 4; put(a, [0, WAIST], x); put(b, [WAIST, 1], x); g.restore(); }); }
       else { ["head", "tummy", "legs"].forEach((p) => { g.fillStyle = COLOUR[p]; g.fillRect(0, H * BAND[p][0], W, H * (BAND[p][1] - BAND[p][0]) + 2); }); if (plain) for (const c of Object.values(of)) put(c, [c.top, c.bottom]); else ["legs", "tummy", "head"].forEach((p, i) => { if (s > 0.5 + i * 0.9) put(of[p], BAND[p]); }); }
-      if (kind !== "duo" && of.head?.cover) mask(g);
+      if (kind !== "duo") for (const p of ["legs", "tummy", "head"]) if (of[p]?.cover) mask(g, p);
       after?.(g); f = requestAnimationFrame(step); }; let after = null; f = requestAnimationFrame(step);
     return { ready: () => Object.values(of).every((c) => c.v.readyState > 1), draw: (fn) => { after = fn; }, stop() { cancelAnimationFrame(f); for (const c of Object.values(of)) { c.v.pause(); c.v.removeAttribute("src"); c.v.load(); } } };
   }
 }
 
-/** The cartoon face over a friend who hasn't said yes. */
-function mask(g) { g.save(); g.fillStyle = COLOUR.head; g.fillRect(0, 0, W, H * NECK + 1); g.lineWidth = 16; g.strokeStyle = "#1C1036"; g.fillStyle = "#fff"; for (const x of [410, 670]) { g.beginPath(); g.arc(x, 190, 78, 0, 7); g.fill(); g.stroke(); } g.fillStyle = "#1C1036"; for (const x of [430, 690]) { g.beginPath(); g.arc(x, 202, 32, 0, 7); g.fill(); } g.beginPath(); g.moveTo(430, 320); g.quadraticCurveTo(540, 370, 650, 320); g.quadraticCurveTo(620, 425, 540, 425); g.quadraticCurveTo(455, 425, 430, 320); g.fill(); g.restore(); }
+/** The cartoon face over a part of a friend who hasn't said yes. Each band has its own face. */
+function mask(g, p) { const [a, b] = BAND[p]; g.save(); g.fillStyle = COLOUR[p]; g.fillRect(0, H * a, W, H * (b - a) + 1); g.translate(0, H * (a + b) / 2 - 250); g.lineWidth = 16; g.strokeStyle = "#1C1036"; g.fillStyle = "#fff"; for (const x of [410, 670]) { g.beginPath(); g.arc(x, 190, 78, 0, 7); g.fill(); g.stroke(); } g.fillStyle = "#1C1036"; for (const x of [430, 690]) { g.beginPath(); g.arc(x, 202, 32, 0, 7); g.fill(); } g.beginPath(); g.moveTo(430, 320); g.quadraticCurveTo(540, 370, 650, 320); g.quadraticCurveTo(620, 425, 540, 425); g.quadraticCurveTo(455, 425, 430, 320); g.fill(); g.restore(); }
 
 /** Never waits longer than this for a browser that says yes and then does nothing. */
 const within = (p, ms) => Promise.race([p, new Promise((_, no) => setTimeout(() => no(new Error("nofilm")), ms))]);
