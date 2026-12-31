@@ -1,0 +1,118 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="robots" content="noindex"><meta name="referrer" content="no-referrer"><meta name="theme-color" content="#FF7EB6">
+<title>Goobody</title><meta property="og:title" content="Goobody"><meta property="og:description" content="Two seconds. Don't ask."><meta property="og:image" content="https://sheboftek.github.io/goobody/card.jpg"><link rel="icon" href="icon.png"><link rel="apple-touch-icon" href="icon.png">
+<style>
+@font-face{font-family:Dela;src:url(f/dela.woff)}@font-face{font-family:Fig;font-weight:800;src:url(f/fig8.woff)}@font-face{font-family:Fig;font-weight:500;src:url(f/fig5.woff)}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}html,body{margin:0;height:100%;background:#fff;color:#1C1036;font:500 17px/1.35 Fig,-apple-system,system-ui,sans-serif;overscroll-behavior:none}
+body{display:flex;flex-direction:column;max-width:560px;margin:0 auto;height:100dvh}#stage{position:relative;flex:1;min-height:0;overflow:hidden;background:linear-gradient(#FF7EB6 23.2%,#2F3FE0 0 44.5%,#FFCB1F 0)}#stage>svg{position:absolute;inset:0;width:100%;height:100%}#stage canvas{position:absolute;left:50%;top:0;transform:translateX(-50%);height:100%;aspect-ratio:9/16}
+#panel{flex:none;padding:14px 16px calc(14px + env(safe-area-inset-bottom));display:flex;flex-direction:column;gap:10px;border-top:5px solid #1C1036;background:#fff;max-height:72dvh;overflow:auto}
+h1{font:400 25px/1.12 Dela,Fig,sans-serif;margin:0}p{margin:0}.c{text-align:center}ul{margin:0;padding:0;list-style:none;display:grid;gap:9px}li{padding-left:24px;position:relative}li:before{content:"";position:absolute;left:0;top:4px;width:9px;height:9px;border:3px solid #1C1036;border-radius:50%;background:#FF7EB6}li:nth-child(3n+2):before{background:#2F3FE0}li:nth-child(3n):before{background:#FFCB1F}
+button,.b,input,select{font:800 18px/1.2 Fig,-apple-system,system-ui,sans-serif;color:#1C1036;border:4px solid #1C1036;border-radius:19px;min-height:56px;padding:10px 16px;width:100%;background:#fff;text-align:center;text-decoration:none;display:flex;align-items:center;justify-content:center}button.go,.b.go{background:#FFCB1F}button:active,.b:active{transform:scale(.96)}button:disabled{opacity:.4}input,select{text-align:left;font-size:18px}.row{display:flex;gap:10px}.small{border:0;min-height:44px;font-size:14px;text-decoration:underline;width:auto;padding:6px 10px;background:none}.links{display:flex;justify-content:center;flex-wrap:wrap}
+:focus-visible{outline:4px solid #2F3FE0;outline-offset:2px}#note{position:absolute;left:24px;right:24px;top:27%;background:#fff;border:5px solid #1C1036;border-radius:26px;padding:18px;text-align:center;transform:rotate(-2deg)}#note b{display:block;font:400 24px/1.15 Dela,Fig,sans-serif;margin:4px 0 8px}#count{position:absolute;inset:0;display:grid;place-items:center;font:400 150px/1 Dela,Fig,sans-serif;color:#fff;-webkit-text-stroke:7px #1C1036;paint-order:stroke;pointer-events:none}
+#say{position:absolute;left:20px;right:20px;bottom:16px;background:#fff;border:4px solid #1C1036;border-radius:18px;padding:10px 14px;text-align:center;font-weight:800}
+@media (prefers-reduced-motion:no-preference){.eye{animation:b 4.6s infinite}@keyframes b{0%,94%,100%{transform:scaleY(1)}97%{transform:scaleY(.08)}}#note{animation:n .45s cubic-bezier(.2,1.7,.4,1)}@keyframes n{from{transform:rotate(5deg) scale(.5)}}}
+</style>
+<div id="stage"></div><main id="panel" aria-live="polite"></main>
+<script type="module">
+import { Film, save } from "./film.js";
+const HOME = "https://kspfogetlzhvfbmqnjpy.supabase.co", KEY = "sb_publishable_4ENnIIKy4Zu8krQRLGTDyg_7-agXA3c", STORE = "https://apps.apple.com/app/id6854416358";
+const $ = (q) => document.querySelector(q), stage = $("#stage"), panel = $("#panel"), LANGS = ["en", "da", "de", "es", "fr", "it", "ja", "ko", "nl", "pt-BR", "sv"];
+const lang = (navigator.languages ?? ["en"]).map((l) => LANGS.find((x) => x.slice(0, 2) === l.slice(0, 2).toLowerCase())).find(Boolean) ?? "en"; document.documentElement.lang = lang;
+const W = await (await fetch(`w/${lang}.json`)).json(), T = (k, ...a) => { let i = 0; return (W.ui[k] ?? k).replace(/%(?:(\d)\$)?[@d]/g, (_, n) => a[n ? n - 1 : i++] ?? ""); };
+
+// What this browser remembers: who I am, my name, and that I'm old enough and agreed.
+let me = {}; try { me = JSON.parse(localStorage.getItem("goobody") ?? "{}"); } catch {} const keep = () => { try { localStorage.setItem("goobody", JSON.stringify(me)); } catch {} };
+class Said extends Error {}
+async function call(path, body, bearer) { let r; try { r = await fetch(HOME + path, { method: "POST", headers: { apikey: KEY, "content-type": "application/json", ...(bearer ? { authorization: `Bearer ${bearer}` } : {}) }, body: JSON.stringify(body) }); } catch { throw new Said("off"); } const j = await r.json().catch(() => ({})); if (!r.ok) { const e = new Said(j.error ?? j.error_code ?? "off"); e.status = r.status; throw e; } return j; }
+let fetching; const pass = (n) => { me.pass = { a: n.access_token, r: n.refresh_token, t: Date.now() + (n.expires_in - 90) * 1000 }; keep(); return n.access_token; };
+/** One person per browser. The key is renewed by one call at a time. */
+const token = () => { if (me.pass && me.pass.t > Date.now()) return me.pass.a; return fetching ??= (async () => { try { if (me.pass) { try { return pass(await call("/auth/v1/token?grant_type=refresh_token", { refresh_token: me.pass.r })); } catch (e) { if (!e.status || e.status >= 500 || e.status === 429) throw e; delete me.pass; } } return pass(await call("/auth/v1/signup", {})); } finally { fetching = null; } })(); };
+let last = null; const ask = async (what, more = {}, guest = false) => { const j = await call("/functions/v1/game?forceFunctionRegion=us-east-1", { do: what, ...more }, guest ? null : await token()); if (j.groups) last = j; return j; };
+
+const FACES = `<svg viewBox="0 0 400 620" preserveAspectRatio="xMidYMid slice" aria-hidden="true"><rect y="-300" width="400" height="1300" fill="#FFCB1F"/><path d="M-60-300H460V330q-40-26-80-4t-90 0-90 14-90-16-90 6-80-4z" fill="#2F3FE0"/><path d="M-60-300H460V152q-50 16-90-4t-80 14-80 10-80-20-90 8-80-8z" fill="#FF7EB6"/><g stroke="#1C1036" stroke-width="7" stroke-linecap="round" fill="none"><path d="M178 20q-10-18 4-24M200 14V-6M222 20q8-14 22-14"/><g fill="#fff"><circle cx="150" cy="78" r="30"/><circle cx="250" cy="78" r="30"/><circle cx="162" cy="212" r="23"/><circle cx="238" cy="212" r="23"/></g><path d="M156 122q44 26 90-4-10 42-46 42t-44-38z" fill="#1C1036"/><path d="M72 280q10-52 48-34M328 280q-10-52-48-34" stroke="#fff" stroke-width="20"/><path d="M72 280q10-52 48-34M328 280q-10-52-48-34" stroke="#8C97FF" stroke-width="11"/><circle cx="200" cy="262" r="13" fill="#1C1036"/><path d="M112 404q28 26 56 0M232 404q28 26 56 0M160 456q40 30 80 0M200 486v124"/><g fill="#fff"><path d="M182 606H84q0-34 30-38 24-6 40-22l22 4q6 20 6 56z"/><path d="M218 606h98q0-34-30-38-24-6-40-22l-22 4q-6 20-6 56z"/></g></g><g class="eye" style="transform-origin:200px 82px" fill="#1C1036"><circle cx="157" cy="84" r="13"/><circle cx="243" cy="84" r="13"/></g><g fill="#1C1036"><circle cx="166" cy="215" r="10"/><circle cx="234" cy="215" r="10"/></g></svg>`;
+const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`), el = (h) => { const t = document.createElement("template"); t.innerHTML = h; return t.content; };
+let film = null, timer = 0; const clear = () => { clearTimeout(timer); film?.stop(); film = null; };
+/** A screen: what is on the stage, what is said below, and the buttons. */
+function show({ note, top = FACES, body = "", buttons = [], links = [] }) {
+  clear(); stage.replaceChildren(el(top)); if (note) stage.append(el(`<div id="note">${esc(note[0])}<b>${esc(note[1])}</b>${esc(note[2] ?? "")}</div>`)); panel.replaceChildren(el(body));
+  const button = ([t, f, c = ""]) => { if (typeof f === "string") return el(`<a class="b ${c}" href="${esc(f)}">${esc(t)}</a>`); const b = document.createElement("button"); b.className = c; b.textContent = t; b.onclick = async () => { b.disabled = true; try { await f(b); } catch (e) { fail(e); } finally { b.disabled = false; } }; return b; };
+  if (buttons.length) { const d = document.createElement("div"); d.className = buttons.length > 1 ? "row" : ""; d.append(...buttons.map(button)); panel.append(d); } if (links.length) { const d = document.createElement("div"); d.className = "links"; d.append(...links.map(([t, f]) => button([t, f, "small"]))); panel.append(d); }
+}
+function say(t) { $("#say")?.remove(); const d = document.createElement("div"); d.id = "say"; d.setAttribute("role", "status"); d.textContent = t; stage.append(d); setTimeout(() => d.remove(), 5200); }
+const fail = (e) => { console.error(e); say(({ gone: T("link.gone"), full: T("link.full"), fullfree: T("link.fullfree"), many: T("net.slow"), slow: T("net.slow"), refused: T("film.refused"), off: T("net.off"), again: T("net.off") })[e?.message] ?? T("share.fail")); };
+
+const code = /^[A-Za-z0-9]{22}$/.test(location.hash.slice(1)) ? location.hash.slice(1) : null, app = `goobody://join#${code}`; onhashchange = () => location.reload();
+const age = (d) => { const b = new Date(d), n = new Date(); let a = n.getFullYear() - b.getFullYear(); if (n.getMonth() < b.getMonth() || (n.getMonth() === b.getMonth() && n.getDate() < b.getDate())) a--; return a; };
+const mineIn = () => last?.groups.find((g) => g.id === me.in?.[code]);
+
+async function start() {
+  if (!code) return gone(); if (me.pass && me.in?.[code]) { await ask("sync"); if (mineIn()) return go(); }
+  let l; try { l = await ask("look", { code }, true); } catch (e) { if (e.message === "gone") return gone(); throw e; }
+  show({ note: [l.group || T("in.b"), T(l.wanted ? `news.${l.wanted}` : "link.group", l.host || T("crew.nobody")), l.group ? T("in.free") : ""], body: `<p class="c">${esc(T("joke.tip"))}</p>`, buttons: [[T("in.go"), () => birthday(), "go"]], links: [[T("web.have"), app]] });
+}
+const gone = () => show({ body: `<h1 class="c">${esc(T("link.gone"))}</h1>`, buttons: [[T("web.get"), STORE, "go"]] });
+function birthday() {
+  if (me.no) return young(); if (me.grown) return rules();
+  show({ body: `<h1>${esc(T("age.t"))}</h1><input type="date" id="d" min="1900-01-01" max="${new Date().toISOString().slice(0, 10)}" aria-label="${esc(T("age.t"))}"><p>${esc(T("age.b"))}</p>`, buttons: [[T("age.ok"), () => { const v = $("#d").value; if (!v) return $("#d").focus(); if (age(v) < 13) { me.no = true; keep(); return young(); } me.grown = true; keep(); return rules(); }, "go"]] });
+}
+const young = () => show({ body: `<h1 class="c">${esc(T("age.no.t"))}</h1><p class="c">${esc(T("age.no.b"))}</p>` });
+function rules() {
+  if (me.ok && me.name) return join();
+  show({ body: `<h1>${esc(T("rules.t"))}</h1><input id="n" maxlength="20" autocomplete="given-name" placeholder="${esc(T("rules.name"))}" aria-label="${esc(T("rules.name"))}" value="${esc(me.name)}"><ul>${[1, 2, 3, 4].map((i) => `<li>${esc(T(`rules.${i}`))}</li>`).join("")}</ul>`, buttons: [[T("rules.ok"), async () => { const n = $("#n").value.trim(); if (!n) return $("#n").focus(); me.name = n; me.ok = true; keep(); await join(); }, "go"]], links: [[T("plus.terms"), "terms.html"], [T("plus.privacy"), "privacy.html"]] });
+}
+async function join() { const r = await ask("join", { code, name: me.name }); me.in = { ...me.in, [code]: r.group }; keep(); go(); }
+
+const round = () => mineIn()?.rounds[0];
+/** To whatever there is to do: film, wait or open. */
+function go() { const q = every().find((p) => p.ask); if (q) return faceAsk(q.ask); const r = round(), p = r?.parts.find((p) => p.mine && !p.filmed); if (r && p && !(r.ready && p.extra)) return brief(p); if (r?.ready && r.parts.some((p) => p.clip)) return ready(r); wait(r); }
+function wait(r) {
+  const b = (r?.parts ?? []).filter((p) => !p.extra), n = b.filter((p) => p.filmed).length;
+  show({ body: r ? `<h1 class="c">${esc(T("wait.t"))}</h1><p class="c">${esc(T("wait.in", n, b.length))}</p><p class="c">${esc(T("web.stay"))}</p>` : `<h1 class="c">${esc(T("crew.in"))}</h1><p class="c">${esc(T("web.stay"))}</p>`, buttons: [[T("web.get"), STORE, "go"]], links: foot() });
+  const again = async () => { if (!document.hidden) try { await ask("sync"); const q = round(); if (!mineIn()) return start(); if (JSON.stringify([q?.id, q?.ready, q?.parts.map((p) => [p.filmed, p.mine])]) !== JSON.stringify([r?.id, r?.ready, r?.parts.map((p) => [p.filmed, p.mine])]) || every().some((p) => p.ask)) return go(); } catch {} timer = setTimeout(again, 6000); }; timer = setTimeout(again, 6000);
+}
+const foot = () => [[T("web.have"), app], [T("menu.help"), "support.html"], [T("menu.wipe"), async (b) => { if (b.dataset.sure) { await ask("forget"); localStorage.removeItem("goobody"); me = {}; last = null; return start(); } b.dataset.sure = 1; b.textContent = T("menu.wipe.q"); }]];
+
+function brief(p) {
+  const s = p.slot;
+  show({ note: [T(`joke.${s}`), W.jokes[p.joke] ?? "", T(round().mode === "same" ? "joke.same" : "joke.secret")], body: `<p class="c">${esc(T(s === "head" ? "film.place.head" : s === "one" || s === "two" ? "film.place.full" : `film.place.${s}`))}</p>`, buttons: [[T("joke.film"), () => record(p), "go"]] });
+}
+async function record(p) {
+  if (!Film.can()) return inside(); show({ top: "<canvas></canvas>", body: `<p class="c">${esc(W.jokes[p.joke] ?? "")}</p>` }); const f = film = new Film($("#stage canvas"), p.slot);
+  try { await f.open(); } catch (e) { console.error(e); return inside(); } if (film !== f) return f.stop();
+  const shoot = async () => { panel.replaceChildren(el(`<p class="c">${esc(W.jokes[p.joke] ?? "")}</p>`)); const c = document.createElement("div"); c.id = "count"; stage.append(c); for (let i = p.slot === "head" ? 3 : 8; i > 0; i--) { c.textContent = i; await new Promise((r) => setTimeout(r, 900)); if (film !== f) return; } c.remove(); say(T("film.now")); const r = await f.record(); $("#say")?.remove(); if (film === f) check(p, r); };
+  const d = document.createElement("div"); d.className = "row"; for (const [t, g, k] of [[T("film.flip"), () => f.flip().catch(fail), ""], [T("joke.film"), shoot, "go"]]) { const b = document.createElement("button"); b.className = k; b.textContent = t; b.onclick = g; d.append(b); } panel.append(d);
+}
+/** Browsers inside other apps often have no camera. */
+const inside = () => show({ body: `<h1 class="c">${esc(T("web.inside"))}</h1>`, buttons: [[T("web.copy"), async () => { await navigator.clipboard.writeText(location.href); say(T("web.copied")); }], [T("web.get"), STORE, "go"]], links: [[T("web.have"), app]] });
+function check(p, r) {
+  const u = URL.createObjectURL(r.file); show({ top: "<canvas></canvas>", body: `<h1 class="c">${esc(T("film.check"))}</h1>`, buttons: [[T("film.again"), () => record(p)], [T("film.keep"), async (b) => { b.textContent = "…"; try { await send(p, r); } finally { b.textContent = T("film.keep"); } go(); }, "go"]] });
+  film = Film.play($("#stage canvas"), [{ url: u, slot: p.slot, top: r.top, bottom: r.bottom }], round().kind, true); const s = film.stop.bind(film); film.stop = () => { s(); URL.revokeObjectURL(u); };
+}
+async function send(p, r) { const a = await ask("upload", { part: p.id }); let u; try { u = await fetch(a.url, { method: "PUT", headers: { "content-type": "video/mp4" }, body: r.file }); } catch { throw new Said("off"); } if (!u.ok) throw new Said("off"); try { await ask("filmed", { part: p.id, clip: a.clip, top: r.top, bottom: r.bottom, pics: r.pics }); } catch (e) { if (!["gone", "late"].includes(e.message)) throw e; await ask("sync"); } }
+
+const ready = (r) => show({ note: ["", T("push.ready.t"), T("push.ready.b")], body: `<p class="c">${esc(T("ready.t"))}</p>`, buttons: [[T("ready.go"), () => open(r), "go"]] });
+function open(r) {
+  const c = r.parts.filter((p) => p.clip && !p.extra).map((p) => ({ id: p.clip.id, url: p.clip.url, slot: p.slot, top: p.clip.top, bottom: p.clip.bottom })); ask("opened", { round: r.id }).catch(() => {});
+  const at = (p) => ["head", "tummy", "legs", "one", "two"].indexOf(p.slot), told = r.parts.filter((p) => !p.extra && p.joke).sort((a, b) => at(a) - at(b)).map((p) => `<li><b>${esc(T(`told.${p.slot}`))}:</b> ${esc(W.jokes[p.joke] ?? "")}</li>`).join("");
+  show({ top: "<canvas></canvas>", body: `<ul>${told}</ul>`, buttons: play(r, c), links: [[T("web.get"), STORE], [T("crew.report"), () => report(r)], ...foot()] }); film = Film.play($("#stage canvas"), c, r.kind);
+  timer = setTimeout(async function again() { if (!document.hidden) try { await ask("sync"); const q = round(); if (!q) return start(); if (q.id !== r.id || every().some((p) => p.ask)) return go(); } catch {} timer = setTimeout(again, 15000); }, 15000);
+}
+/** Under an open goobody: jumble with every part we know, and the film to keep. */
+function play(r, now) {
+  const pool = { head: [], tummy: [], legs: [] }, seen = new Set(); for (const q of mineIn().rounds) if (q.ready && q.kind === "trio") for (const p of q.parts) if (p.clip && !p.extra && pool[p.slot]) pool[p.slot].push({ url: p.clip.url, slot: p.slot, top: p.clip.top, bottom: p.clip.bottom, id: p.clip.id });
+  for (const a of ["bee", "ninja", "cold", "chicken"]) for (const s in pool) pool[s].push({ url: `c/${a}.mp4`, slot: s, top: 0, bottom: 1 });
+  const jumble = [T("open.jumble"), () => { let n, k; do { n = Object.keys(pool).map((s) => pool[s][Math.floor(Math.random() * pool[s].length)]); k = n.map((c) => c.url).join(); } while (seen.has(k) && seen.size < 200); seen.add(k); now = n; $("#panel ul")?.remove(); film?.stop(); film = Film.play($("#stage canvas"), n, "trio", false, true); }];
+  const keepIt = [T("share.save"), async (b) => {
+    const was = b.textContent, shy = shyIn(r, now); if (r.kind === "duo" && shy.length) { await askFaces(shy); return; } b.textContent = "…"; try { if (shy.length) { askFaces(shy); film.stop(); film = Film.play($("#stage canvas"), now.map((c) => ({ ...c, cover: c.slot === "head" })), "trio", false, true); for (let i = 0; i < 60 && !film.ready(); i++) await new Promise((q) => setTimeout(q, 100)); }
+      const f = await save(film, $("#stage canvas")); saved(f, r); } finally { b.textContent = was; } }, "go"];
+  return r.kind === "trio" ? [jumble, keepIt] : [keepIt];
+}
+const every = () => mineIn()?.rounds.flatMap((q) => q.parts) ?? [];
+/** Faces of friends in this film who haven't said yes. */
+const shyIn = (r, now) => now.filter((c) => c.id && (c.slot === "head" || r.kind === "duo")).map((c) => every().find((p) => p.clip?.id === c.id) ?? { clip: { id: c.id, face: "gone" } }).filter((p) => !p.mine && p.clip.face !== "yes");
+const faceAsk = (clip) => { const a = (yes) => async () => { await ask("face", { clip, yes }); if (!last) await ask("sync"); go(); }; show({ body: `<h1 class="c">${esc(T("face.q"))}</h1>`, buttons: [[T("face.no"), a(false)], [T("face.yes"), a(true), "go"]] }); };
+async function askFaces(l) { for (const p of l) if (!p.clip.face) await ask("face", { clip: p.clip.id }).catch(() => {}); say(T("share.asked")); }
+/** The share sheet needs a fresh press, so the film waits on a button. */
+function saved(f, r) { const u = URL.createObjectURL(f), can = navigator.canShare?.({ files: [f] }), a = document.createElement("a"); a.href = u; a.download = "goobody.mp4"; a.className = "b go"; a.textContent = can ? T("open.share") : T("share.save"); if (can) a.onclick = (e) => { e.preventDefault(); navigator.share({ files: [f] }).catch(() => {}); }; $("#panel .row, #panel > div").replaceWith(a); }
+const report = (r) => show({ body: `<p>${esc(T("crew.report.q"))}</p>`, buttons: r.parts.filter((p) => p.clip && !p.mine).map((p) => [T(`part.${p.slot}`), async () => { await ask("report", { clip: p.clip.id, why: "web" }); go(); say(T("crew.reported")); }]), links: [[T("cancel"), () => go()]] });
+start().catch((e) => { show({ buttons: [["↻", () => location.reload(), "go"]] }); fail(e); });
+</script></html>
