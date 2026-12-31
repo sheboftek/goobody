@@ -8,7 +8,7 @@ export class Film {
   constructor(canvas, slot) { this.c = canvas; this.slot = slot; this.side = "user"; canvas.width = 540; canvas.height = 960; this.g = canvas.getContext("2d"); this.v = document.createElement("video"); this.v.muted = this.v.playsInline = true; [this.top, this.bottom] = strip(slot); }
   async open() {
     this.s?.getTracks().forEach((t) => t.stop()); const s = await navigator.mediaDevices.getUserMedia({ audio: false, video: { facingMode: this.side, width: { ideal: 1280 }, height: { ideal: 720 }, frameRate: { ideal: 30 } } }); if (this.dead) return s.getTracks().forEach((t) => t.stop());
-    this.s = s; this.v.srcObject = s; await this.v.play(); if (!this.on) { this.on = true; this.look(); }
+    works().catch(() => {}); this.s = s; this.v.srcObject = s; await this.v.play(); if (!this.on) { this.on = true; this.look(); }
   }
   async flip() { this.side = this.side === "user" ? "environment" : "user"; await this.open(); }
   stop() { this.dead = true; cancelAnimationFrame(this.f); this.s?.getTracks().forEach((t) => t.stop()); }
@@ -28,7 +28,7 @@ export class Film {
     this.busy = true; const w = 720, h = Math.round((w * (H / W) * (this.bottom - this.top)) / 2) * 2, c = Object.assign(document.createElement("canvas"), { width: w, height: h }), g = c.getContext("2d"), small = Object.assign(document.createElement("canvas"), { width: 224, height: 224 }), q = small.getContext("2d", { willReadFrequently: true });
     const pics = []; let l; try { l = await encoder(w, h, 2_600_000); } catch (e) { this.busy = false; throw e; }
     const k = w / W, begin = performance.now(); let before = -1, n = 0; await new Promise((done) => { const step = () => { const t = (performance.now() - begin) / 1000; if (t >= SECONDS || this.dead || l.broken) return done(); if (t - before >= 1 / 31) { before = t; g.setTransform(k, 0, 0, k, 0, -H * this.top * k); this.place(g); const f = new VideoFrame(c, { timestamp: Math.round(t * 1e6) }); l.enc.encode(f, { keyFrame: n++ % 30 === 0 }); f.close(); if (pics.length < 3 && t >= SECONDS * [0.3, 0.55, 0.8][pics.length]) { const z = 224 / Math.max(w, h); q.fillStyle = "#808080"; q.fillRect(0, 0, 224, 224); q.drawImage(c, (224 - w * z) / 2, (224 - h * z) / 2, w * z, h * z); const d = q.getImageData(0, 0, 224, 224).data; let s = ""; for (let i = 0; i < d.length; i += 4) s += String.fromCharCode(d[i], d[i + 1], d[i + 2]); pics.push(btoa(s)); } } requestAnimationFrame(step); }; step(); });
-    if (this.dead) return null; await l.enc.flush(); l.enc.close(); this.busy = false; if (l.broken || !l.head || l.out.length < 12 || pics.length < 3) throw new Error("nofilm"); return { file: new Blob([mp4(l.out, l.head, w, h, SECONDS)], { type: "video/mp4" }), top: this.top, bottom: this.bottom, pics };
+    if (this.dead) return null; await within(l.enc.flush(), 8000); l.enc.close(); this.busy = false; if (l.broken || !l.head || l.out.length < 12 || pics.length < 3) throw new Error("nofilm"); return { file: new Blob([mp4(l.out, l.head, w, h, SECONDS)], { type: "video/mp4" }), top: this.top, bottom: this.bottom, pics };
   }
   /** Plays strips as one person, or two people with swapped legs. New goobodies are uncovered part by part, legs first. */
   static play(canvas, clips, kind, plain = false, still = false) {
@@ -46,14 +46,25 @@ export class Film {
 /** The cartoon face over a friend who hasn't said yes. */
 function mask(g) { g.save(); g.fillStyle = COLOUR.head; g.fillRect(0, 0, W, H * NECK + 1); g.lineWidth = 16; g.strokeStyle = "#1C1036"; g.fillStyle = "#fff"; for (const x of [410, 670]) { g.beginPath(); g.arc(x, 190, 78, 0, 7); g.fill(); g.stroke(); } g.fillStyle = "#1C1036"; for (const x of [430, 690]) { g.beginPath(); g.arc(x, 202, 32, 0, 7); g.fill(); } g.beginPath(); g.moveTo(430, 320); g.quadraticCurveTo(540, 370, 650, 320); g.quadraticCurveTo(620, 425, 540, 425); g.quadraticCurveTo(455, 425, 430, 320); g.fill(); g.restore(); }
 
-async function encoder(w, h, bitrate) {
-  const base = { width: w, height: h, bitrate, framerate: 30, avc: { format: "avc" } }; for (const codec of ["avc1.4d0020", "avc1.42e020", "avc1.420020", "avc1.42001f"]) { const r = await VideoEncoder.isConfigSupported({ ...base, codec }).catch(() => null); if (r?.supported) { const l = { out: [], head: null, broken: null }; l.enc = new VideoEncoder({ output: (k, m) => { const q = m?.decoderConfig?.description; if (q) l.head = q instanceof ArrayBuffer ? new Uint8Array(q) : new Uint8Array(q.buffer, q.byteOffset, q.byteLength); const d = new Uint8Array(k.byteLength); k.copyTo(d); l.out.push({ d, t: k.timestamp, key: k.type === "key" }); }, error: (e) => l.broken = e }); l.enc.configure({ ...base, codec }); return l; } } throw new Error("nofilm");
+/** Never waits longer than this for a browser that says yes and then does nothing. */
+const within = (p, ms) => Promise.race([p, new Promise((_, no) => setTimeout(() => no(new Error("nofilm")), ms))]);
+function start(cfg) {
+  const l = { out: [], head: null, broken: null };
+  l.enc = new VideoEncoder({ output: (k, m) => { const q = m?.decoderConfig?.description; if (q) l.head = q instanceof ArrayBuffer ? new Uint8Array(q) : new Uint8Array(q.buffer, q.byteOffset, q.byteLength); const d = new Uint8Array(k.byteLength); k.copyTo(d); l.out.push({ d, t: k.timestamp, key: k.type === "key" }); }, error: (e) => l.broken = e }); l.enc.configure(cfg); return l;
 }
+/** Safari on the iPhone says it can do "main" and never delivers a picture. So every kind has to prove itself with three pictures first. */
+let kind = null; const works = () => kind ??= (async () => {
+  const c = Object.assign(document.createElement("canvas"), { width: 720, height: 1280 }), g = c.getContext("2d"); for (const codec of ["avc1.42e020", "avc1.42001f", "avc1.4d0020", "avc1.420020"]) {
+    const cfg = { width: 720, height: 1280, bitrate: 2_600_000, framerate: 30, avc: { format: "avc" }, codec }; if (!(await VideoEncoder.isConfigSupported(cfg).catch(() => null))?.supported) continue;
+    const l = start(cfg); try { for (let i = 0; i < 3; i++) { g.fillStyle = Object.values(COLOUR)[i]; g.fillRect(0, 0, 720, 1280); const f = new VideoFrame(c, { timestamp: i * 33333 }); l.enc.encode(f, { keyFrame: !i }); f.close(); } await within(l.enc.flush(), 2500); if (l.out.length === 3 && l.head) return codec; } catch {} finally { try { l.enc.close(); } catch {} }
+  } throw new Error("nofilm");
+})().catch((e) => { kind = null; throw e; });
+const encoder = async (w, h, bitrate) => start({ width: w, height: h, bitrate, framerate: 30, avc: { format: "avc" }, codec: await works() });
 /** The goobody as a film to keep: what the stage shows, four seconds, with our name on it. */
 export async function save(film, canvas, seconds = 4.2) {
   const l = await encoder(canvas.width, canvas.height, 4_000_000), begin = performance.now(); let n = 0, before = -1;
   await new Promise((done) => film.draw((g) => { const t = (performance.now() - begin) / 1000; g.font = "400 54px Dela, sans-serif"; g.textAlign = "center"; g.lineJoin = "round"; g.lineWidth = 16; g.strokeStyle = "#1C1036"; g.strokeText("goobody", W / 2, H - 70); g.fillStyle = "#fff"; g.fillText("goobody", W / 2, H - 70); if (t >= seconds || l.broken) { film.draw(null); return done(); } if (t - before >= 1 / 31) { before = t; const f = new VideoFrame(canvas, { timestamp: Math.round(t * 1e6) }); l.enc.encode(f, { keyFrame: n++ % 30 === 0 }); f.close(); } }));
-  await l.enc.flush(); l.enc.close(); if (l.broken || !l.head || l.out.length < 20) throw new Error("nofilm"); return new File([mp4(l.out, l.head, canvas.width, canvas.height, seconds)], "goobody.mp4", { type: "video/mp4" });
+  await within(l.enc.flush(), 8000); l.enc.close(); if (l.broken || !l.head || l.out.length < 20) throw new Error("nofilm"); return new File([mp4(l.out, l.head, canvas.width, canvas.height, seconds)], "goobody.mp4", { type: "video/mp4" });
 }
 
 /** The smallest honest MP4: one H.264 track, index first, so every player starts at once. */
