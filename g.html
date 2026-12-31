@@ -8,12 +8,12 @@ body{display:flex;flex-direction:column;max-width:560px;margin:0 auto;height:100
 h1{font:400 25px/1.12 Dela,Fig,sans-serif;margin:0;text-wrap:balance}:lang(ja) h1,:lang(ja) #note b,:lang(ko) h1,:lang(ko) #note b{font-weight:900;line-height:1.3}:lang(ja){word-break:auto-phrase}:lang(ko){word-break:keep-all}p{margin:0}.c{text-align:center}ul{margin:0;padding:0;list-style:none;display:grid;gap:9px}li{padding-left:24px;position:relative}li:before{content:"";position:absolute;left:0;top:4px;width:9px;height:9px;border:3px solid #1C1036;border-radius:50%;background:#FF7EB6}li:nth-child(3n+2):before{background:#2F3FE0}li:nth-child(3n):before{background:#FFCB1F}
 button,.b,input,select{font:800 18px/1.2 Fig,-apple-system,system-ui,sans-serif;color:#1C1036;border:4px solid #1C1036;border-radius:19px;min-height:56px;padding:10px 16px;width:100%;background:#fff;text-align:center;text-decoration:none;display:flex;align-items:center;justify-content:center}button.go,.b.go,button.on{background:#FFCB1F}button:active,.b:active{transform:scale(.96)}button:disabled{opacity:.4}input,select{text-align:left;font-size:18px}.row{display:flex;gap:10px}.small{border:0;min-height:44px;font-size:14px;text-decoration:underline;width:auto;padding:6px 10px;background:none}.links{display:flex;justify-content:center;flex-wrap:wrap}
 :focus-visible{outline:4px solid #2F3FE0;outline-offset:2px}#note{position:absolute;left:24px;right:24px;top:27%;background:#fff;border:5px solid #1C1036;border-radius:26px;padding:18px;text-align:center;transform:rotate(-2deg)}#note b{display:block;font:400 24px/1.15 Dela,Fig,sans-serif;margin:4px 0 8px}#count{position:absolute;inset:0;display:grid;place-items:center;font:400 150px/1 Dela,Fig,sans-serif;color:#fff;-webkit-text-stroke:7px #1C1036;paint-order:stroke;pointer-events:none}
-#say{position:absolute;left:20px;right:20px;bottom:16px;background:#fff;border:4px solid #1C1036;border-radius:18px;padding:10px 14px;text-align:center;font-weight:800}
+#loud{position:absolute;left:12px;top:calc(12px + env(safe-area-inset-top));width:52px;min-height:52px;padding:0;border-radius:50%}#loud svg{width:26px;height:26px}#loud[aria-pressed=false] .w{display:none}#loud[aria-pressed=true] .x{display:none}#say{position:absolute;left:20px;right:20px;bottom:16px;background:#fff;border:4px solid #1C1036;border-radius:18px;padding:10px 14px;text-align:center;font-weight:800}
 @media (prefers-reduced-motion:no-preference){.eye{animation:b 4.6s infinite}@keyframes b{0%,94%,100%{transform:scaleY(1)}97%{transform:scaleY(.08)}}#note{animation:n .45s cubic-bezier(.2,1.7,.4,1)}@keyframes n{from{transform:rotate(5deg) scale(.5)}}}
 </style>
 <div id="stage"></div><main id="panel" aria-live="polite"></main>
 <script type="module">
-import { Film, save } from "./film.js";
+import { Film, Tune, save } from "./film.js"; import { next, songOf } from "./band.js";
 const HOME = "https://kspfogetlzhvfbmqnjpy.supabase.co", KEY = "sb_publishable_4ENnIIKy4Zu8krQRLGTDyg_7-agXA3c", STORE = "https://apps.apple.com/app/id6854416358";
 const $ = (q) => document.querySelector(q), stage = $("#stage"), panel = $("#panel"), LANGS = ["en", "da", "de", "es", "fr", "it", "ja", "ko", "nl", "pt-BR", "sv"];
 const lang = (navigator.languages ?? ["en"]).map((l) => LANGS.find((x) => x.slice(0, 2) === l.slice(0, 2).toLowerCase())).find(Boolean) ?? "en"; document.documentElement.lang = lang;
@@ -44,7 +44,9 @@ function say(t) { $("#say")?.remove(); const d = document.createElement("div"); 
 const fail = (e) => { console.error(e); say(({ gone: T("link.gone"), full: T("link.full"), fullfree: T("link.fullfree"), many: T("net.slow"), slow: T("net.slow"), refused: T("film.refused"), paused: T("film.paused"), late: T("film.late"), taken: T("swap.none"), off: T("net.off"), again: T("net.off") })[e?.message] ?? T("share.fail")); };
 
 const code = /^[A-Za-z0-9]{22}$/.test(location.hash.slice(1)) ? location.hash.slice(1) : null, app = `goobody://join#${code}`; onhashchange = () => location.reload();
-const age = (d) => { const b = new Date(d), n = new Date(); let a = n.getFullYear() - b.getFullYear(); if (n.getMonth() < b.getMonth() || (n.getMonth() === b.getMonth() && n.getDate() < b.getDate())) a--; return a; };
+/** The day as it is written, not as it is in London. */
+const day = (d) => { const [y, m, q] = d.split("-").map(Number); return new Date(y, m - 1, q); };
+const age = (d) => { const b = day(d), n = new Date(); let a = n.getFullYear() - b.getFullYear(); if (n.getMonth() < b.getMonth() || (n.getMonth() === b.getMonth() && n.getDate() < b.getDate())) a--; return a; };
 const mineIn = () => last?.groups.find((g) => g.id === me.in?.[code]);
 
 async function start() {
@@ -54,8 +56,8 @@ async function start() {
 }
 const gone = () => show({ body: `<h1 class="c">${esc(T("link.gone"))}</h1>`, buttons: [[T("web.get"), STORE, "go"]] });
 function birthday() {
-  if (me.no) return young(); if (me.grown) return rules();
-  show({ body: `<h1>${esc(T("age.t"))}</h1><input type="date" id="d" min="1900-01-01" max="${new Date().toISOString().slice(0, 10)}" aria-label="${esc(T("age.t"))}"><p>${esc(T("age.b"))}</p>`, buttons: [[T("age.ok"), () => { const v = $("#d").value; if (!v) return $("#d").focus(); if (age(v) < 13) { me.no = true; keep(); return young(); } me.grown = true; keep(); return rules(); }, "go"]] });
+  if (me.no) { if (me.no === true || me.no > Date.now()) return young(); delete me.no; keep(); } if (me.grown) return rules();
+  show({ body: `<h1>${esc(T("age.t"))}</h1><input type="date" id="d" min="1900-01-01" max="${new Date().toISOString().slice(0, 10)}" aria-label="${esc(T("age.t"))}"><p>${esc(T("age.b"))}</p>`, buttons: [[T("age.ok"), () => { const v = $("#d").value; if (!v) return $("#d").focus(); if (age(v) < 13) { const b = day(v); b.setFullYear(b.getFullYear() + 13); me.no = +b; keep(); return young(); } me.grown = true; keep(); return rules(); }, "go"]] });
 }
 const young = () => show({ body: `<h1 class="c">${esc(T("age.no.t"))}</h1><p class="c">${esc(T("age.no.b"))}</p>` });
 function rules() {
@@ -80,8 +82,14 @@ function wait(r) {
 let now = null;
 const foot = () => [[T("web.have"), app], [T("menu.help"), "support.html"], [T("menu.wipe"), async (b) => { if (b.dataset.sure) { await ask("forget"); localStorage.removeItem("goobody"); me = {}; last = null; return start(); } b.dataset.sure = 1; b.textContent = T("menu.wipe.q"); }]];
 
+/** A joke that this part can act. Who changed parts keeps the secret one, and legs can't play "Pretend nothing happened". */
+async function fit(p, r) {
+  const can = (j) => !W.fits[j] || W.fits[j].includes(p.slot[0]); if (r.mode !== "secret" || r.kind !== "trio" || p.filmed || !p.joke || can(p.joke)) return;
+  const l = (W.packs[r.pack] ?? []).filter((j) => can(j) && !r.parts.some((x) => x.joke === j)); if (!l.length) return; const j = l[Math.floor(Math.random() * l.length)], id = p.id;
+  try { await ask("joke", { part: id, joke: j }); } catch { return; } const b = $("#note b"); if (b && b.dataset.p === id) { b.textContent = jokeOf(j); p.joke = j; }
+}
 function brief(p, r = round()) {
-  now = r; const s = p.slot;
+  now = r; const s = p.slot; setTimeout(() => { const b = $("#note b"); if (b) b.dataset.p = p.id; fit(p, r); });
   show({ note: [T(`joke.${s}`), jokeOf(p.joke), T(r.mode === "same" ? "joke.same" : "joke.secret")], body: `<p class="c">${esc(T(s === "head" ? "film.place.head" : s === "one" || s === "two" ? "film.place.full" : `film.place.${s}`))}</p>`, buttons: [[T("joke.film"), () => record(p), "go"]] });
 }
 async function record(p) {
@@ -101,32 +109,49 @@ function check(p, r) {
 }
 async function send(p, r) { const a = await ask("upload", { part: p.id, v: 2 }); let u; try { u = await fetch(a.url, { method: "PUT", headers: { "content-type": "video/mp4" }, body: r.file }); } catch { throw new Said("off"); } if (!u.ok) throw new Said("off"); try { await ask("filmed", { part: p.id, clip: a.clip, top: r.top, bottom: r.bottom, pics: r.pics, v: 2 }); } catch (e) { if (!["gone", "late"].includes(e.message)) throw e; await ask("sync"); setTimeout(() => say(T(e.message === "late" ? "film.late" : "film.gone")), 50); } }
 
-const ready = (r) => show({ note: ["", T("push.ready.t"), T("push.ready.b")], body: `<p class="c">${esc(T("ready.t"))}</p>`, buttons: [[T("ready.go"), () => open(r), "go"]] });
+const ready = (r) => show({ note: ["", T("push.ready.t"), T("push.ready.b")], body: `<p class="c">${esc(T("ready.t"))}</p>`, buttons: [[T("ready.go"), () => { Tune.wake(); open(r); }, "go"]] });
 function open(r) {
   const c = r.parts.filter((p) => p.clip && !p.extra).map((p) => ({ id: p.clip.id, url: p.clip.url, slot: p.slot, top: p.clip.top, bottom: p.clip.bottom })); ask("opened", { round: r.id }).catch(() => {});
   const at = (p) => ["head", "tummy", "legs", "one", "two"].indexOf(p.slot), told = r.parts.filter((p) => !p.extra && p.joke).sort((a, b) => at(a) - at(b)).map((p) => `<li><b>${esc(T(`told.${p.slot}`))}:</b> ${esc(jokeOf(p.joke))}</li>`).join("");
-  show({ top: "<canvas></canvas>", body: `<ul>${told}</ul>`, buttons: play(r, c), links: [...(r.ready && missing(r) && !missing(r).extra && Date.now() - Date.parse(r.made) < 7 * 864e5 ? [[T("wait.late"), () => brief(missing(r), r)]] : []), [T("web.get"), STORE], [T("crew.report"), () => report(r)], ...foot()] }); film = Film.play($("#stage canvas"), c, r.kind);
-  timer = setTimeout(async function again() { if (!document.hidden && !working) try { await ask("sync"); const q = round(); if (!q) return start(); if (q.id !== r.id || every().some((p) => p.ask)) return go(); } catch {} timer = setTimeout(again, 15000); }, 15000);
+  show({ top: "<canvas></canvas>", body: `<ul>${told}</ul>`, buttons: play(r, c), links: [...(r.ready && missing(r) && !missing(r).extra && Date.now() - Date.parse(r.made) < 7 * 864e5 ? [[T("wait.late"), () => brief(missing(r), r)]] : []), [T("web.get"), STORE], [T("crew.report"), () => report(r)], ...foot()] }); film = Film.play($("#stage canvas"), c, r.kind, false, false, songOf(r)); band(r);
+  timer = setTimeout(async function again() { if (!document.hidden && !working) try { await ask("sync"); const q = round(); if (!q) return start(); if (q.id !== r.id || every().some((p) => p.ask) || state(q) !== state(r)) return go(); } catch {} timer = setTimeout(again, 15000); }, 15000);
 }
+/** The music of an open goobody and its switch. */
+Tune.off = !!me.quiet;
+function band(r) {
+  film.with(new Tune(songOf(r))); $("#loud")?.remove(); const b = el(`<button id="loud" aria-label="${esc(T("menu.sound"))}" aria-pressed="${!Tune.off}"><svg viewBox="0 0 24 24" fill="none" stroke="#1C1036" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9.5v5h3.6L12 18.5v-13L7.6 9.5z" fill="#1C1036"/><path class="w" d="M15.5 9q2.4 3 0 6M18.4 6.6q4.4 5.4 0 10.8"/><path class="x" d="M16 9.5l5 5m0-5l-5 5"/></svg></button>`).firstChild;
+  b.onclick = () => { Tune.wake(); Tune.off = !Tune.off; me.quiet = Tune.off; keep(); b.setAttribute("aria-pressed", !Tune.off); film?.with(new Tune(songOf(r))); }; stage.append(b);
+}
+/** Which clips are in it and what their people said. When that changes, the page shows it. */
+const state = (r) => r.parts.map((p) => `${p.clip?.id} ${p.clip?.face}`).join();
 /** Somebody makes or shares a film right now: no new screen in between. */
 let working = false;
 /** Under an open goobody: jumble with every part we know, and the film to keep. */
 function play(r, now) {
-  const pool = { head: [], tummy: [], legs: [] }, seen = new Set(); for (const q of mineIn().rounds) if (q.ready && q.kind === "trio") for (const p of q.parts) if (p.clip && !p.extra && pool[p.slot]) pool[p.slot].push({ url: p.clip.url, slot: p.slot, top: p.clip.top, bottom: p.clip.bottom, id: p.clip.id });
+  const pool = { head: [], tummy: [], legs: [] }, seen = new Set(), first = now; for (const q of mineIn().rounds) if (q.ready && q.kind === "trio") for (const p of q.parts) if (p.clip && pool[p.slot]) pool[p.slot].push({ url: p.clip.url, slot: p.slot, top: p.clip.top, bottom: p.clip.bottom, id: p.clip.id, ours: true });
   for (const a of ["bee", "ninja", "cold", "chicken"]) for (const s in pool) pool[s].push({ url: `c/${a}.mp4`, slot: s, top: 0, bottom: 1 });
-  const jumble = [T("open.jumble"), () => { let n, k; do { n = Object.keys(pool).map((s) => pool[s][Math.floor(Math.random() * pool[s].length)]); k = n.map((c) => c.url).join(); } while (seen.has(k) && seen.size < 200); seen.add(k); now = n; $("#panel ul")?.remove(); film?.stop(); film = Film.play($("#stage canvas"), n, "trio", false, true); }];
+  const on = (n) => { Tune.wake(); film?.stop(); film = Film.play($("#stage canvas"), n, "trio", false, true, songOf(r)); band(r); };
+  const jumble = [T("open.jumble"), () => { const l = Object.keys(pool); now = next(pool, seen, l.map((s) => now.find((c) => c.slot === s) ?? {})); on(now); const u = $("#panel ul"); if (u) { const b = el(`<button class="small" id="back">${esc(T("open.back"))}</button>`).firstChild; b.onclick = () => { now = first; on(first); b.replaceWith(u); }; b.style.alignSelf = "center"; u.replaceWith(b); } }];
   const keepIt = [T("share.save"), async (b) => {
-    working = true; let kept = false; const was = b.textContent, all = [...document.querySelectorAll("#panel button")]; for (const x of all) x.disabled = true; b.textContent = "…"; try { await ask("sync"); /* a friend may have said no a moment ago */ const shy = shyIn(r, now); if (r.kind === "duo" && shy.length) return await askFaces(shy); if (shy.length) { askFaces(shy); film.stop(); film = Film.play($("#stage canvas"), now.map((c) => ({ ...c, cover: shy.some((p) => p.clip.id === c.id) })), "trio", false, true); }
-      const it = film; for (let i = 0; i < 60 && !it.ready(); i++) await new Promise((q) => setTimeout(q, 100)); if (film !== it) return; const f = await save(it, $("#stage canvas")); if (film === it) { saved(f, r); kept = true; } } finally { if (!kept) working = false; b.textContent = was; for (const x of all) x.disabled = false; } }, "go"];
+    working = true; let kept = false; const was = b.textContent, all = [...document.querySelectorAll("#panel button")]; for (const x of all) x.disabled = true; b.textContent = "…"; Tune.wake(); try { await ask("sync"); /* a friend may have said no a moment ago */ const shy = shyIn(r, now); if (r.kind === "duo" && shy.length) return await askFaces(shy); if (shy.length) { askFaces(shy); film.stop(); film = Film.play($("#stage canvas"), now.map((c) => ({ ...c, cover: shy.some((p) => p.clip.id === c.id) })), "trio", false, true, songOf(r)); band(r); }
+      const it = film; for (let i = 0; i < 200 && !it.ready() && film === it; i++) await new Promise((q) => setTimeout(q, 100)); if (film !== it) return; if (!it.ready()) throw new Said("off"); const f = await save(it, $("#stage canvas"), songOf(r)), used = now.filter((c) => c.id && !shy.some((p) => p.clip.id === c.id));
+      // Making it takes a few seconds, and somebody may have said no meanwhile.
+      const fine = async () => { await ask("sync"); return !shyIn(r, used).length; }; if (film !== it) return; if (!(await fine())) { if (film === it) { go(); say(T("share.covered")); } return; } if (film === it) { saved(f, r, fine); kept = true; } } finally { if (!kept) working = false; b.textContent = was; for (const x of all) x.disabled = false; } }, "go"];
   return r.kind === "trio" ? [jumble, keepIt] : [keepIt];
 }
 const every = () => mineIn()?.rounds.flatMap((q) => q.parts) ?? [];
 /** Clips of friends in this film who haven't said yes. */
 const shyIn = (r, now) => now.filter((c) => c.id).map((c) => every().find((p) => p.clip?.id === c.id) ?? { clip: { id: c.id, face: "gone" } }).filter((p) => !p.mine && p.clip.face !== "yes");
 const faceAsk = (clip, slot) => { const small = slot === "tummy" || slot === "legs"; const a = (yes) => async () => { await ask("face", { clip, yes }); if (!last) await ask("sync"); go(); }; show({ body: `<h1 class="c">${esc(small ? T("show.q") : T("face.q"))}</h1>`, buttons: [[T("face.no"), a(false)], [small ? T("show.yes") : T("face.yes"), a(true), "go"]] }); };
-async function askFaces(l) { for (const p of l) if (!p.clip.face) await ask("face", { clip: p.clip.id }).catch(() => {}); say(T("share.asked")); }
-/** The share sheet needs a fresh press, so the film waits on a button. */
-function saved(f, r) { const u = URL.createObjectURL(f), can = navigator.canShare?.({ files: [f] }), a = document.createElement("a"); a.href = u; a.download = "goobody.mp4"; a.className = "b go"; a.textContent = can ? T("open.share") : T("share.save"); if (can) a.onclick = (e) => { e.preventDefault(); navigator.share({ files: [f] }).catch(() => {}); }; $("#panel .row, #panel > div").replaceWith(a); }
+async function askFaces(l) { let went = true; for (const p of l) if (!p.clip.face) await ask("face", { clip: p.clip.id }).catch(() => { went = false; }); say(T(went ? "share.asked" : "net.off")); }
+/** The share sheet needs a fresh press, so the film waits on a button. `fine` asks whether everybody in it still says yes; no answer is no. */
+function saved(f, r, fine) {
+  const u = URL.createObjectURL(f), can = navigator.canShare?.({ files: [f] }), a = document.createElement("a"), it = film; let at = Date.now(), sure = false; a.href = u; a.download = "goobody.mp4"; a.className = "b go"; a.textContent = can ? T("open.share") : T("share.save");
+  const away = () => { URL.revokeObjectURL(u); a.removeAttribute("href"); if (film === it) { working = false; go(); say(T("share.covered")); } };
+  const look = async () => { try { if (await fine()) { at = Date.now(); return true; } away(); } catch (e) { fail(e); } return false; };
+  a.onclick = async (e) => { if (sure) { sure = false; return; } e.preventDefault(); if (Date.now() - at > 4000 && !(await look())) return; const load = () => { sure = true; a.click(); }; if (can) navigator.share({ files: [f] }).catch((x) => { if (x?.name !== "AbortError") load(); }); else load(); };          // checking took longer than the press lasts, or the browser can't share after all: the film is downloaded
+  $("#panel .row, #panel > div").replaceWith(a);
+}
 const report = (r) => show({ body: `<p>${esc(T("crew.report.q"))}</p>`, buttons: r.parts.filter((p) => p.clip && !p.mine).map((p) => [T(`part.${p.slot}`), async () => { await ask("report", { clip: p.clip.id, why: "web" }); go(); say(T("crew.reported")); }]), links: [[T("cancel"), () => go()]] });
 start().catch((e) => { show({ buttons: [["↻", () => location.reload(), "go"]] }); fail(e); });
 </script></html>
